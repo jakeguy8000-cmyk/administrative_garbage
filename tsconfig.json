@@ -1,0 +1,4 @@
+{
+  "files": [],
+  "references": [{ "path": "packages/pricing" }, { "path": "packages/core" }, { "path": "apps/worker" }]
+}

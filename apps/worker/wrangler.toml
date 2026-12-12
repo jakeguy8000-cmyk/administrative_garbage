@@ -1,0 +1,19 @@
+name = "ds-worker"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Secrets (set with `npx wrangler secret put NAME`, never in this file):
+#   DATABASE_URL, CJ_API_KEY, STRIPE_SECRET_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+
+[vars]
+TARGET_COUNTRY = "US"
+
+[[kv_namespaces]]
+binding = "CJ_TOKENS"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[triggers]
+# Must match CRONS in src/index.ts. The 15-minute job runs at :01, :16, :31, :46
+# so it never shares a minute with the 5-minute job.
+crons = ["*/5 * * * *", "1-59/15 * * * *", "0 7 * * *"]
