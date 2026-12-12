@@ -9,7 +9,7 @@ describe("migrations", () => {
   it("are recorded and never applied twice", async () => {
     expect(await migrate(t.db(), loadMigrations())).toEqual([]);
     const { rows } = await t.db().query<{ name: string }>("select name from schema_migrations order by name");
-    expect(rows.map((r) => r.name)).toEqual(["0001_init.sql", "0002_phase2.sql"]);
+    expect(rows.map((r) => r.name)).toEqual(["0001_init.sql", "0002_phase2.sql", "0003_phase3.sql"]);
   });
 
   it("keep the database-level margin lock", async () => {

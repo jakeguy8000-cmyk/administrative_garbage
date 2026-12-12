@@ -1,4 +1,4 @@
-import type { RepriceRules } from "@ds/pricing";
+import type { BundleTier, RepriceRules } from "@ds/pricing";
 import { int, num, type Db } from "./db.js";
 
 /** Typed copy of the single `guardrails` row. Thresholds come only from here (CLAUDE.md rule 3). */
@@ -27,6 +27,11 @@ export interface Guardrails extends RepriceRules {
   promiseShipDays: number;
   syncBatchSize: number;
   freightRefreshHours: number;
+  allowedShipCountries: string[];
+  bundleTiers: BundleTier[];
+  handlingDays: number;
+  checkoutMaxLines: number;
+  checkoutMaxQty: number;
 }
 
 export async function loadGuardrails(db: Db): Promise<Guardrails> {
@@ -66,6 +71,11 @@ export async function loadGuardrails(db: Db): Promise<Guardrails> {
     promiseShipDays: int(r.promise_ship_days),
     syncBatchSize: int(r.sync_batch_size),
     freightRefreshHours: int(r.freight_refresh_hours),
+    allowedShipCountries: (r.allowed_ship_countries as string[]).map((c) => c.toUpperCase()),
+    bundleTiers: (r.bundle_tiers as { qty: number; pctOff: number }[]).map((t) => ({ qty: int(t.qty), pctOff: num(t.pctOff) })),
+    handlingDays: int(r.handling_days),
+    checkoutMaxLines: int(r.checkout_max_lines),
+    checkoutMaxQty: int(r.checkout_max_qty),
   };
 }
 

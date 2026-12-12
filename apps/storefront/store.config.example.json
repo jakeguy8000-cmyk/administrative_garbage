@@ -1,0 +1,10 @@
+{
+  "name": "REPLACE Store Name",
+  "url": "https://REPLACE_WITH_STORE_DOMAIN",
+  "apiUrl": "https://ds-worker.REPLACE.workers.dev",
+  "supportEmail": "support@REPLACE_WITH_STORE_DOMAIN",
+  "legalName": "REPLACE legal business name",
+  "businessAddress": "REPLACE street, city, state ZIP",
+  "returnDays": 30,
+  "currency": "USD"
+}

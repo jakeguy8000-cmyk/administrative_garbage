@@ -17,7 +17,9 @@ export default async function setup() {
   await admin.query(`create database ${TEMPLATE}`);
   await admin.end();
 
-  const pool = new pg.Pool({ connectionString: ADMIN_URL.replace("/postgres?", `/${TEMPLATE}?`) });
+  const url = new URL(ADMIN_URL);
+  url.pathname = `/${TEMPLATE}`;
+  const pool = new pg.Pool({ connectionString: url.toString() });
   await migrate(new PoolDb(pool), loadMigrations());
   await pool.end();
 }

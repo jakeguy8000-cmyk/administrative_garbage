@@ -1,4 +1,1 @@
-{
-  "files": [],
-  "references": [{ "path": "packages/pricing" }, { "path": "packages/core" }, { "path": "apps/worker" }]
-}
+{"files": [], "references": [{"path": "packages/pricing"}, {"path": "packages/core"}, {"path": "apps/worker"}, {"path": "apps/storefront"}]}
