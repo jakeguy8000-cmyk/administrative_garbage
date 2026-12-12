@@ -7,6 +7,11 @@ import { receiveCjEvent } from "../shop/cjEvents.js";
 import { processInbox } from "../shop/inbox.js";
 import { receiveStripeEvent } from "../shop/stripeEvents.js";
 import { handleSupportMessage, lookupOrder } from "../shop/support.js";
+import type { ApplyDeps } from "../control/apply.js";
+import { dashboardHtml, loadDashboard } from "../control/dashboard.js";
+import { handleTelegramUpdate, telegramSecretOk, type TelegramApi, type TelegramConfig } from "../control/telegram.js";
+import { unsubscribe } from "../jobs/recovery.js";
+import { safeEqual } from "./signature.js";
 
 export interface RouterDeps {
   db: Db;
@@ -20,7 +25,30 @@ export interface RouterDeps {
   cjOpenId: string;
   /** Runs work after the response is sent (ctx.waitUntil in the Worker). */
   waitUntil: (p: Promise<unknown>) => void;
+  /** Phase 4 */
+  telegram?: { api: TelegramApi; cfg: TelegramConfig } | null;
+  adminPassword?: string;
+  unsubscribeSecret?: string;
+  applyDeps?: ApplyDeps;
 }
+
+/** HTTP Basic auth for /admin. With no password configured the page is off. */
+function adminOk(req: Request, password: string | undefined): boolean {
+  if (!password || password.length < 16) return false;
+  const h = req.headers.get("authorization") ?? "";
+  if (!h.startsWith("Basic ")) return false;
+  let decoded = "";
+  try {
+    decoded = atob(h.slice(6));
+  } catch {
+    return false;
+  }
+  const pass = decoded.slice(decoded.indexOf(":") + 1);
+  return safeEqual(pass, password);
+}
+
+const html = (body: string, status = 200) =>
+  new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY" } });
 
 const API_BODY_LIMIT = 16 * 1024;
 const WEBHOOK_BODY_LIMIT = 512 * 1024;
@@ -145,6 +173,41 @@ export async function handleRequest(req: Request, deps: RouterDeps): Promise<Res
         if (!stored) return json({ error: "bad_signature" }, 401);
         if (stored.isNew) deps.waitUntil(processInbox(deps.db, deps.cj, notifier));
         return json({ received: true });
+      }
+
+      case "POST /webhooks/telegram": {
+        if (!deps.telegram || !telegramSecretOk(req.headers.get("x-telegram-bot-api-secret-token"), deps.telegram.cfg.webhookSecret)) {
+          return json({ error: "forbidden" }, 403);
+        }
+        const raw = await readBody(req, API_BODY_LIMIT);
+        let update: unknown = null;
+        try {
+          update = raw === null ? null : JSON.parse(raw);
+        } catch {
+          update = null;
+        }
+        if (update) await handleTelegramUpdate(deps.db, update, deps.telegram.cfg, deps.telegram.api, { notifier, ...deps.applyDeps });
+        return json({ ok: true });
+      }
+
+      case "GET /admin": {
+        if (!adminOk(req, deps.adminPassword)) {
+          return new Response("Authentication required", { status: 401, headers: { "www-authenticate": 'Basic realm="store", charset="UTF-8"' } });
+        }
+        return html(dashboardHtml(await loadDashboard(deps.db)));
+      }
+
+      case "GET /unsubscribe":
+      case "POST /unsubscribe": {
+        // GET shows a confirm button (mail scanners prefetch links); POST is the one-click unsubscribe.
+        const e = url.searchParams.get("e") ?? "";
+        const tok = url.searchParams.get("t") ?? "";
+        if (req.method === "GET") {
+          const q = new URLSearchParams({ e, t: tok }).toString();
+          return html(`<!doctype html><meta name="viewport" content="width=device-width"><title>Unsubscribe</title><body style="font:16px system-ui;padding:24px"><form method="post" action="/unsubscribe?${q.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"><p>Stop marketing emails to this address?</p><button type="submit">Unsubscribe</button></form><p style="color:#666">Order and shipping emails still arrive.</p></body>`);
+        }
+        const ok = await unsubscribe(deps.db, e, tok, deps.unsubscribeSecret ?? "");
+        return html(ok ? "<!doctype html><title>Unsubscribed</title><p>You are unsubscribed. Order and shipping emails still arrive.</p>" : "<!doctype html><title>Link not valid</title><p>This link is not valid.</p>", ok ? 200 : 400);
       }
 
       default:

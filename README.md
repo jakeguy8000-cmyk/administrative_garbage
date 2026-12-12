@@ -12,6 +12,7 @@ webhooks, and cash-gated automatic order routing to CJ. Business rules live in [
 | `packages/core` | Database interface, migrations, guardrails loader, `guard()`, circuit breakers, approvals, alerts. |
 | `packages/core/migrations` | `0001_init.sql` (Phase 1 schema), `0002_phase2.sql`, `0003_phase3.sql`. |
 | `apps/worker` | Cloudflare Worker: CJ client, supplier sync, freight sync, Stripe fee and cash ingestion, P&L rollup, plus the HTTP API and webhooks (`src/http`, `src/shop`). |
+| `apps/worker/src/control` | Telegram approvals (Approve and Reject buttons), the read-only `/admin` dashboard, the daily summary. |
 | `apps/storefront` | Static site generator for Cloudflare Pages: product pages, cart, tracking, support, policies, sitemap. |
 
 ## Order flow (Phase 3)
@@ -30,13 +31,37 @@ webhooks, and cash-gated automatic order routing to CJ. Business rules live in [
 5. `POST /api/support` answers "where is my order?" automatically when the order number and
    email match, and sends anything about refunds, damage or disputes to Jake.
 
+## Phase 4: scoring, kill and scale, control plane, cart recovery
+
+- **Scoring (loop 1):** `npm run candidate -- <cj-pid> --supplier <id> --competitor <dollars>` adds a
+  CJ product as a candidate, with the cheapest freight method that ships within `max_ship_days`.
+  The 15-minute job scores it: every broken admission rule is recorded in `rejection_reasons`,
+  survivors get a 0-100 score (net margin 35, speed 20, saturation 20, supplier 15, content 10) and
+  need 70. Approved products are re-checked and published at the .99 under the competitor median,
+  never under their floor.
+- **Kill rules:** no sales 30 days after publishing pauses a product; a 30-day refund rate over 5%
+  with 20+ orders delists it.
+- **Ads stay locked** until trailing 30-day net profit reaches $300. Then Jake gets one Telegram
+  approval to unlock with a monthly cap of 50% of that profit. Kill and scale read our own
+  Stripe orders (matched by `utm_campaign` = the platform campaign id), run in shadow mode for
+  14 days, and every budget change goes through `guard()`. No ad platform is connected yet, so a
+  live kill alerts Jake to pause it by hand.
+- **Control plane:** pending approvals go to Telegram with buttons; only presses from Jake's chat
+  count, a second press does nothing, and money still re-checks the approval in `guard()`.
+  `/status` in Telegram and a daily summary show profit, cash, the queue and alerts. `/admin` is
+  the same view as a read-only web page behind a password.
+- **Cart recovery:** Stripe asks for marketing consent at checkout. If an opted-in customer's
+  checkout expires, they get one reminder with Stripe's recovery link: no discount, at most one a
+  week, never after an unsubscribe, never while trading is off, with a one-click unsubscribe and
+  the postal address. A paid recovery link completes the original order.
+
 ## Scheduled jobs
 
 | Cron | Jobs |
 |---|---|
-| every 5 min | stale-variant sweeper, stale-supplier breaker, daily-loss breaker, approval expiry, webhook retry, fulfillment queue |
-| every 15 min (:01, :16, :31, :46) | CJ cost and stock sync (40 products per run), Stripe fee ingestion, cash snapshot, P&L rollup for today and yesterday, tracking emails |
-| daily 07:00 UTC | CJ freight quotes (cost and delivery time), dispute-rate breaker, delay notices |
+| every 5 min | stale-variant sweeper, stale-supplier breaker, daily-loss breaker, approval expiry, webhook retry, fulfillment queue, Telegram approvals, cart recovery emails |
+| every 15 min (:01, :16, :31, :46) | CJ cost and stock sync (40 products per run), Stripe fee ingestion, cash snapshot, P&L rollup for today and yesterday, tracking emails, candidate scoring and publishing, ad kill/scale |
+| daily 07:00 UTC | CJ freight quotes (cost and delivery time), dispute-rate breaker, delay notices, organic and refund kills, ads unlock check, Telegram daily summary |
 
 ## Run the tests
 
@@ -65,7 +90,13 @@ npm run typecheck
    URL in `apps/worker/wrangler.toml`, then set each secret with `npx wrangler secret put NAME`:
    `DATABASE_URL`, `CJ_API_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `CJ_OPEN_ID`,
    `RESEND_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. Then `npx wrangler deploy` from `apps/worker`.
-7. **Storefront:** copy `apps/storefront/store.config.example.json` to `store.config.json` and
+7. **Telegram control:** set `TELEGRAM_WEBHOOK_SECRET` (any long random string), then point the bot
+   at the Worker once:
+   `curl "https://api.telegram.org/bot<token>/setWebhook" -d url=https://<worker>/webhooks/telegram -d secret_token=<secret> -d 'allowed_updates=["message","callback_query"]'`.
+   Set `ADMIN_PASSWORD` (16+ characters) to turn on `https://<worker>/admin`.
+8. **Cart recovery:** set `UNSUBSCRIBE_SECRET` and fill `WORKER_URL`, `STORE_NAME` and
+   `POSTAL_ADDRESS` in `wrangler.toml`. Recovery emails stay off until all four are real values.
+9. **Storefront:** copy `apps/storefront/store.config.example.json` to `store.config.json` and
    fill it in (the build refuses placeholders), then
    `DATABASE_URL=<neon url> npm run build -w @ds/storefront` and
    `npx wrangler pages deploy apps/storefront/dist`. Rebuild after catalog changes; checkout

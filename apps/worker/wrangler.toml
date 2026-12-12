@@ -5,12 +5,16 @@ compatibility_flags = ["nodejs_compat"]
 
 # Secrets (set with `npx wrangler secret put NAME`, never in this file):
 #   DATABASE_URL, CJ_API_KEY, STRIPE_SECRET_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
-#   STRIPE_WEBHOOK_SECRET, CJ_OPEN_ID, RESEND_API_KEY
+#   STRIPE_WEBHOOK_SECRET, CJ_OPEN_ID, RESEND_API_KEY,
+#   TELEGRAM_WEBHOOK_SECRET, ADMIN_PASSWORD (16+ characters), UNSUBSCRIBE_SECRET
 
 [vars]
 TARGET_COUNTRY = "US"
 STORE_URL = "https://REPLACE_WITH_STORE_DOMAIN"
 MAIL_FROM = "Store <orders@REPLACE_WITH_STORE_DOMAIN>"
+WORKER_URL = "https://ds-worker.REPLACE.workers.dev"
+STORE_NAME = "REPLACE Store Name"
+POSTAL_ADDRESS = "REPLACE street, city, state ZIP"
 
 [[kv_namespaces]]
 binding = "CJ_TOKENS"

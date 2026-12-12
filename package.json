@@ -2,11 +2,15 @@
   "name": "dropshipping-system",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -b",
-    "migrate": "tsx packages/core/src/migrate-cli.ts"
+    "migrate": "tsx packages/core/src/migrate-cli.ts",
+    "candidate": "tsx apps/worker/src/candidate-cli.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20241205.0",

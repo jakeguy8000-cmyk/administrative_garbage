@@ -32,6 +32,11 @@ export interface Guardrails extends RepriceRules {
   handlingDays: number;
   checkoutMaxLines: number;
   checkoutMaxQty: number;
+  maxFloorPremium: number;
+  minAdmissionScore: number;
+  organicKillDays: number;
+  adsShadowDays: number;
+  cartRecoveryEnabled: boolean;
 }
 
 export async function loadGuardrails(db: Db): Promise<Guardrails> {
@@ -76,6 +81,11 @@ export async function loadGuardrails(db: Db): Promise<Guardrails> {
     handlingDays: int(r.handling_days),
     checkoutMaxLines: int(r.checkout_max_lines),
     checkoutMaxQty: int(r.checkout_max_qty),
+    maxFloorPremium: num(r.max_floor_premium),
+    minAdmissionScore: num(r.min_admission_score),
+    organicKillDays: int(r.organic_kill_days),
+    adsShadowDays: int(r.ads_shadow_days),
+    cartRecoveryEnabled: Boolean(r.cart_recovery_enabled),
   };
 }
 
@@ -85,6 +95,7 @@ export interface SystemState {
   adsEnabled: boolean;
   repricingEnabled: boolean;
   trippedReason: string | null;
+  adsUnlockedAt: Date | null;
 }
 
 export async function loadSystemState(db: Db, forUpdate = false): Promise<SystemState> {
@@ -99,5 +110,6 @@ export async function loadSystemState(db: Db, forUpdate = false): Promise<System
     adsEnabled: Boolean(r.ads_enabled),
     repricingEnabled: Boolean(r.repricing_enabled),
     trippedReason: (r.tripped_reason as string | null) ?? null,
+    adsUnlockedAt: (r.ads_unlocked_at as Date | null) ?? null,
   };
 }

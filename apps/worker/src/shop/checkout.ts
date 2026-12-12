@@ -144,6 +144,7 @@ export async function startCheckout(
       allowedCountries: g.allowedShipCountries,
       customerEmail: email,
       expiresAt: Math.floor(Date.now() / 1000) + 30 * 60 + 60,
+      recovery: g.cartRecoveryEnabled,
     });
     await db.query("update orders set stripe_checkout_session_id = $2 where id = $1", [order, session.id]);
     return { status: "ok", orderId: order, url: session.url, totalCents: subtotal };
