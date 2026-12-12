@@ -65,3 +65,8 @@ export async function verifyCjSignature(rawBody: string, header: string | null, 
 export async function signCjPayload(rawBody: string, openId: string): Promise<string> {
   return base64(await hmacSha256(openId, rawBody));
 }
+
+/** Unsubscribe-link token: HMAC of the lowercased address, base64url. */
+export async function emailToken(email: string, secret: string): Promise<string> {
+  return base64(await hmacSha256(secret, `unsub:${email.trim().toLowerCase()}`)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}

@@ -23,6 +23,8 @@ export interface CheckoutSessionInput {
   customerEmail?: string;
   /** Unix seconds; Stripe allows 30 minutes to 24 hours from creation. */
   expiresAt: number;
+  /** Ask for marketing consent and get a recovery link if the session expires unpaid. */
+  recovery?: boolean;
 }
 
 export interface StripeApi {
@@ -62,6 +64,13 @@ export class StripeClient implements StripeApi {
     p.set("expires_at", String(input.expiresAt));
     p.set("phone_number_collection[enabled]", "true");
     if (input.customerEmail) p.set("customer_email", input.customerEmail);
+    if (input.recovery) {
+      // Cart recovery emails are promotional: Stripe collects the opt-in, and no promotion codes
+      // are offered on the recovered session (a discount would bypass the margin lock).
+      p.set("consent_collection[promotions]", "auto");
+      p.set("after_expiration[recovery][enabled]", "true");
+      p.set("after_expiration[recovery][allow_promotion_codes]", "false");
+    }
     input.allowedCountries.forEach((c, i) => p.set(`shipping_address_collection[allowed_countries][${i}]`, c));
     input.lines.forEach((l, i) => {
       p.set(`line_items[${i}][quantity]`, String(l.quantity));

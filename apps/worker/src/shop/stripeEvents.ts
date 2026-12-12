@@ -1,4 +1,4 @@
-import { int, loadGuardrails, raiseAlert, silentNotifier, type Db, type Notifier } from "@ds/core";
+import { int, loadGuardrails, loadSystemState, raiseAlert, silentNotifier, type Db, type Notifier } from "@ds/core";
 import { verifyStripeSignature } from "../http/signature.js";
 
 export interface StoredEvent {
@@ -34,9 +34,7 @@ export async function applyStripeEvent(db: Db, evt: any, notifier: Notifier = si
     case "checkout.session.async_payment_succeeded":
       return onSessionPaid(db, obj, notifier);
     case "checkout.session.expired":
-      await db.query("update orders set status = 'cancelled', updated_at = now() where id = $1 and status = 'pending_payment'", [
-        obj.client_reference_id ?? obj.metadata?.order_id,
-      ]);
+      await onSessionExpired(db, obj);
       return null;
     case "charge.refunded":
       await onRefund(db, obj);
@@ -51,9 +49,41 @@ export async function applyStripeEvent(db: Db, evt: any, notifier: Notifier = si
   }
 }
 
+/**
+ * An unpaid session expired. The order is cancelled with a marker so a recovered session can
+ * still complete it. A recovery email is queued only if the customer opted in at checkout.
+ */
+async function onSessionExpired(db: Db, s: any): Promise<void> {
+  const orderId = s.client_reference_id ?? s.metadata?.order_id ?? null;
+  await db.query(
+    "update orders set status = 'cancelled', hold_reason = 'checkout expired', updated_at = now() where id = $1 and status = 'pending_payment'",
+    [orderId],
+  );
+  const email: string | undefined = s.customer_details?.email ?? undefined;
+  const url: string | undefined = s.after_expiration?.recovery?.url ?? undefined;
+  if (!email || !url || s.consent?.promotions !== "opt_in" || !s.id) return;
+  await db.query(
+    `insert into cart_recoveries (stripe_session_id, order_id, email, recovery_url)
+     select $1, (select id from orders where id::text = $2), $3, $4 on conflict (stripe_session_id) do nothing`,
+    [s.id, orderId ?? "", email.trim().toLowerCase(), url],
+  );
+}
+
 async function onSessionPaid(db: Db, s: any, notifier: Notifier): Promise<string | null> {
   if (s.payment_status !== "paid") return null;
-  const orderId: string | undefined = s.client_reference_id ?? s.metadata?.order_id;
+  let orderId: string | undefined = s.client_reference_id ?? s.metadata?.order_id;
+  // A recovered session is a copy of an expired one: find the original order through it, and
+  // reopen it only if it was cancelled by expiry (never one we cancelled for another reason).
+  if (s.recovered_from) {
+    const orig = (await db.query<{ id: string }>(
+      `update orders set status = 'pending_payment', hold_reason = null, recovered_from_session = $1,
+              stripe_checkout_session_id = $2, updated_at = now()
+        where stripe_checkout_session_id = $1 and status = 'cancelled' and hold_reason = 'checkout expired'
+        returning id`,
+      [s.recovered_from, s.id],
+    )).rows[0];
+    if (orig) orderId = orig.id;
+  }
   if (!orderId) return null;
   const g = await loadGuardrails(db);
   // The shipping block moved between API versions; accept both shapes.
@@ -89,7 +119,15 @@ async function onSessionPaid(db: Db, s: any, notifier: Notifier): Promise<string
     ],
   );
   const row = r.rows[0];
-  if (!row) return null; // replay, or not ours
+  if (!row) {
+    // Either a replay (the order already has this payment) or money with no open order to fill.
+    const pi = typeof s.payment_intent === "string" ? s.payment_intent : s.payment_intent?.id ?? null;
+    const known = await db.query("select 1 from orders where stripe_payment_intent_id = $1", [pi]);
+    if (!known.rowCount) {
+      await raiseAlert(db, { severity: "critical", kind: "payment_without_order", message: `Stripe session ${s.id} was paid but matches no open order: refund it or rebuild the order by hand` }, notifier);
+    }
+    return null;
+  }
   // Stripe should charge exactly what we priced. Anything less is held for review.
   const expected = int(row.subtotal_cents);
   const charged = int(s.amount_total ?? 0) - int(td.amount_tax ?? 0) - int(td.amount_shipping ?? 0);
@@ -97,6 +135,15 @@ async function onSessionPaid(db: Db, s: any, notifier: Notifier): Promise<string
     await db.query("update orders set status = 'held', hold_reason = $2 where id = $1", [orderId, `charged $${(charged / 100).toFixed(2)}, expected $${(expected / 100).toFixed(2)}`]);
     await raiseAlert(db, { severity: "warning", kind: "order_held", message: `Order ${orderId.slice(0, 8)} paid less than priced`, orderId }, notifier);
     return null;
+  }
+  if (s.recovered_from) {
+    // A recovery link can be used up to 30 days later, after checkout's own checks ran.
+    const state = await loadSystemState(db);
+    if (!state.tradingEnabled) {
+      await db.query("update orders set status = 'held', hold_reason = 'paid through a recovery link while trading was off' where id = $1", [orderId]);
+      await raiseAlert(db, { severity: "warning", kind: "order_held", message: `Order ${orderId.slice(0, 8)} paid through a cart-recovery link while trading is off: refund or release it`, orderId }, notifier);
+      return null;
+    }
   }
   return orderId;
 }

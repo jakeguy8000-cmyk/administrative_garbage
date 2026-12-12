@@ -5,3 +5,4 @@ export * from "./economics.js";
 export * from "./reprice.js";
 export * from "./discount.js";
 export * from "./bundle.js";
+export * from "./score.js";
