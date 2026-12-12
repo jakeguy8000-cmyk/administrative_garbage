@@ -62,9 +62,38 @@ export interface FreightQuote {
   daysMax: number;
 }
 
+export interface CjOrderInput {
+  /** Our order id. CJ treats it as the order number, which makes retries safe. */
+  orderNumber: string;
+  shipping: {
+    countryCode: string;
+    country: string;
+    province: string;
+    city: string;
+    address: string;
+    address2?: string;
+    zip?: string;
+    name: string;
+    phone?: string;
+    email?: string;
+  };
+  logisticName: string;
+  fromCountryCode: string;
+  products: { vid: string; quantity: number }[];
+}
+
+export interface CjOrderResult {
+  cjOrderId: string;
+  productAmountCents: number;
+  postageAmountCents: number;
+  orderAmountCents: number;
+  orderStatus: string;
+}
+
 export interface SupplierApi {
   getProduct(pid: string, warehouseCountry: string): Promise<CjProduct>;
   freightQuote(vid: string, fromCountry: string, toCountry: string): Promise<FreightQuote[]>;
+  createOrder?(input: CjOrderInput): Promise<CjOrderResult>;
 }
 
 interface Envelope<T> {
@@ -201,6 +230,42 @@ export class CjClient implements SupplierApi {
           stock: inv && Number.isFinite(Number(inv.totalInventory)) ? Number(inv.totalInventory) : null,
         };
       }),
+    };
+  }
+
+  /**
+   * shopping/order/createOrderV2 with payType 2 (pay from the CJ balance at creation).
+   * VERIFY: the docs list a `platformToken` header; it is left out here because we are
+   * not a marketplace platform. Check on the first sandbox order (isSandbox is available).
+   */
+  async createOrder(input: CjOrderInput): Promise<CjOrderResult> {
+    const s = input.shipping;
+    const d = await this.call<any>("POST", "/shopping/order/createOrderV2", {
+      body: {
+        orderNumber: input.orderNumber,
+        shippingCountryCode: s.countryCode,
+        shippingCountry: s.country,
+        shippingProvince: s.province,
+        shippingCity: s.city,
+        shippingAddress: s.address,
+        shippingAddress2: s.address2 ?? "",
+        shippingZip: s.zip ?? "",
+        shippingCustomerName: s.name,
+        shippingPhone: s.phone ?? "",
+        email: s.email ?? "",
+        logisticName: input.logisticName,
+        fromCountryCode: input.fromCountryCode,
+        payType: 2,
+        products: input.products,
+      },
+    });
+    if (!d?.orderId) throw new CjApiError(null, "createOrder returned no orderId");
+    return {
+      cjOrderId: String(d.orderId),
+      productAmountCents: costToCents(d.productAmount ?? 0),
+      postageAmountCents: costToCents(d.postageAmount ?? 0),
+      orderAmountCents: costToCents(d.orderAmount ?? 0),
+      orderStatus: String(d.orderStatus ?? ""),
     };
   }
 

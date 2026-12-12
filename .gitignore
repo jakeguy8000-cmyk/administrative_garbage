@@ -4,3 +4,5 @@ dist
 .wrangler
 .dev.vars
 .env
+store.config.json
+apps/storefront/build

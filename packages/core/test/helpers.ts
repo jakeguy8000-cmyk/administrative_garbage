@@ -13,7 +13,9 @@ export function useTestDb(): { db: () => Db; pool: () => pg.Pool } {
     await admin.connect();
     await admin.query(`create database ${name} template ${TEMPLATE}`);
     await admin.end();
-    pool = new pg.Pool({ connectionString: ADMIN_URL.replace("/postgres?", `/${name}?`) });
+    const url = new URL(ADMIN_URL);
+    url.pathname = `/${name}`;
+    pool = new pg.Pool({ connectionString: url.toString() });
     db = new PoolDb(pool);
   });
   afterAll(async () => {

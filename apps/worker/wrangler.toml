@@ -4,10 +4,13 @@ compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
 # Secrets (set with `npx wrangler secret put NAME`, never in this file):
-#   DATABASE_URL, CJ_API_KEY, STRIPE_SECRET_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+#   DATABASE_URL, CJ_API_KEY, STRIPE_SECRET_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
+#   STRIPE_WEBHOOK_SECRET, CJ_OPEN_ID, RESEND_API_KEY
 
 [vars]
 TARGET_COUNTRY = "US"
+STORE_URL = "https://REPLACE_WITH_STORE_DOMAIN"
+MAIL_FROM = "Store <orders@REPLACE_WITH_STORE_DOMAIN>"
 
 [[kv_namespaces]]
 binding = "CJ_TOKENS"

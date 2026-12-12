@@ -4,7 +4,7 @@ This file is the rulebook for every session that writes code in this repository.
 The rules below are business rules, not style preferences. If a task conflicts with
 a rule, stop and ask Jake. Do not "temporarily" relax a rule to make a test pass.
 
-Status: v1.1 (approved by Jake 2026-12-12; Phase 2 refinements to the cash gate and breakers). Values marked ASSUMPTION are
+Status: v1.2 (approved by Jake 2026-12-12; Phase 2 refinements to the cash gate and breakers; Phase 3 adds bundle tiers and the 30-day return window). Values marked ASSUMPTION are
 defaults until Jake confirms them.
 
 ## 1. Objective
@@ -153,6 +153,11 @@ On `checkout.session.completed`:
   the supplier's data). If an order will miss it, email the customer before the date passes
   and offer a full refund (the FTC Mail Order Rule requires a delay notice and refund option).
 - No fake reviews, fake scarcity, fake countdown timers, or invented "was" prices.
+- Volume bundles (`guardrails.bundle_tiers`, ASSUMPTION 2 for 10% off, 3 for 15% off) are offered
+  only when the discounted unit price still clears both margin floors, costing every extra unit
+  at its full landed cost. The browser never sets a price: checkout recomputes it.
+- Returns: 30 days from delivery (ASSUMPTION). Damaged, defective or wrong items are refunded or
+  replaced at our cost. Policy pages are generated from these settings and need Jake's review.
   `compare_at_price_cents` must be a price we actually charged or a sourced competitor price.
 - Marketing email goes only to people who opted in, with an unsubscribe link in every message.
 - Collect sales tax where required. Tax rules are Jake's call with an accountant.
