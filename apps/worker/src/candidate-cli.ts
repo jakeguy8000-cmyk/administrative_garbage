@@ -19,9 +19,8 @@ function arg(name: string): string | undefined {
 const num = (v: string | undefined) => (v === undefined ? null : Number(v));
 
 const pid = process.argv[2];
-const supplierId = arg("supplier");
-if (!pid || pid.startsWith("--") || !supplierId) {
-  console.error("usage: npm run candidate -- <cj-pid> --supplier <supplier uuid> --competitor <dollars> [--content 0-1] [--saturation 0-100] [--attrs a,b] [--category text]");
+if (!pid || pid.startsWith("--")) {
+  console.error("usage: npm run candidate -- <cj-pid> --competitor <dollars> [--supplier <uuid>] [--content 0-1] [--saturation 0-100] [--attrs a,b] [--category text]");
   process.exit(2);
 }
 const { DATABASE_URL, CJ_API_KEY } = process.env;
@@ -30,6 +29,15 @@ if (!DATABASE_URL || !CJ_API_KEY) throw new Error("DATABASE_URL and CJ_API_KEY a
 const competitor = num(arg("competitor"));
 const pool = new pg.Pool({ connectionString: DATABASE_URL });
 try {
+  // Without --supplier, use the one active CJ supplier (added with /onboard_cj in Telegram).
+  let supplierId = arg("supplier");
+  if (!supplierId) {
+    const { rows } = await pool.query<{ id: string }>("select id from suppliers where platform = 'cjdropshipping' and status = 'active'");
+    if (rows.length !== 1) {
+      throw new Error(rows.length ? "more than one active CJ supplier: pass --supplier <uuid>" : "no active CJ supplier: send /onboard_cj in Telegram and approve it first");
+    }
+    supplierId = rows[0]!.id;
+  }
   const id = await importCandidate(new PoolDb(pool), new CjClient({ apiKey: CJ_API_KEY, tokens: new MemoryTokenStore() }), {
     supplierId,
     pid,
