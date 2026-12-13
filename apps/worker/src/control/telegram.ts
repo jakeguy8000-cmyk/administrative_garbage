@@ -1,7 +1,7 @@
 import { decideApproval, type Db } from "@ds/core";
 import { safeEqual } from "../http/signature.js";
 import { applyApproval, type ApplyDeps } from "./apply.js";
-import { dashboardSummary } from "./dashboard.js";
+import { runCommand } from "./commands.js";
 
 /** The Telegram Bot API calls the control plane uses. */
 export interface TelegramApi {
@@ -83,10 +83,13 @@ export async function handleTelegramUpdate(db: Db, update: any, cfg: TelegramCon
   }
   const msg = update?.message;
   if (msg && String(msg.chat?.id) === cfg.chatId && typeof msg.text === "string") {
-    if (msg.text.trim() === "/status") {
-      await tg.sendMessage(await dashboardSummary(db));
-      return "status sent";
-    }
+    const who = `telegram:${msg.from?.id ?? "?"}`;
+    const reply = await runCommand(db, msg.text, who, deps.notifier);
+    if (reply === null) return "ignored: not a command";
+    await tg.sendMessage(reply);
+    // A new approval (e.g. /onboard_cj) goes out now rather than on the next 5-minute run.
+    await sendPendingApprovals(db, tg);
+    return reply;
   }
   return "ignored";
 }

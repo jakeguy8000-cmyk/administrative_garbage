@@ -51,6 +51,15 @@ export async function applyApproval(db: Db, approvalId: string, deps: ApplyDeps 
       if (r === "executed" && p.decisionId) await db.query("update ad_decisions set executed_at = now() where id = $1", [p.decisionId]);
       return `budget change ${r}`;
     }
+    case "onboard_supplier": {
+      const r = await db.query(
+        "update suppliers set status = 'active', approval_id = $2, updated_at = now() where id = $1 and status = 'pending_approval'",
+        [p.supplierId, a.id],
+      );
+      if (!r.rowCount) return "supplier is no longer waiting for approval";
+      await raiseAlert(db, { severity: "info", kind: "supplier_onboarded", message: `Supplier ${String(p.supplierId)} is active` }, notifier);
+      return `supplier active (id ${String(p.supplierId)})`;
+    }
     case "release_held_order": {
       const r = await db.query("update orders set status = 'paid', hold_reason = null, updated_at = now() where id = $1 and status = 'held'", [p.orderId]);
       return r.rowCount ? "order released to the fulfillment queue" : "order is no longer held";

@@ -50,6 +50,14 @@ webhooks, and cash-gated automatic order routing to CJ. Business rules live in [
   count, a second press does nothing, and money still re-checks the approval in `guard()`.
   `/status` in Telegram and a daily summary show profit, cash, the queue and alerts. `/admin` is
   the same view as a read-only web page behind a password.
+- **Telegram commands** (Jake's chat only; `/help` lists them):
+  - `/wallet 75.00` records the balance CJ shows right now (the full balance, not the top-up).
+    The cash gate subtracts every supplier payment after that moment. `/wallet` alone shows what is usable.
+  - `/onboard_cj` adds CJdropshipping as a supplier and sends an approval; Approve makes it active.
+    `npm run candidate` then finds it on its own, so `--supplier` is optional.
+  - `/enable trading|fulfillment|repricing|ads` and `/disable ...` flip the switches. Ads can only be
+    enabled after the profit gate unlocked them. `/disable all` stops trading, fulfillment and ads.
+    A breaker whose cause is still true switches itself off again.
 - **Cart recovery:** Stripe asks for marketing consent at checkout. If an opted-in customer's
   checkout expires, they get one reminder with Stripe's recovery link: no discount, at most one a
   week, never after an unsubscribe, never while trading is off, with a one-click unsubscribe and
@@ -110,7 +118,7 @@ caps are $0. Only Jake switches them on.
 
 - CJ field names marked `VERIFY` in `apps/worker/src/cj/client.ts` (token expiry fields,
   `variants[].inventories[]`, auth error codes) come from CJ's docs but were not yet seen in a live response.
-- The CJ wallet balance is entered by hand until a CJ wallet endpoint is confirmed; the cash gate
+- The CJ wallet balance is entered by hand (`/wallet` in Telegram) until a CJ wallet endpoint is confirmed; the cash gate
   stays safe because it subtracts every supplier payment made since the last snapshot.
 - CJ `createOrderV2` (payType 2, pay from balance) and its webhook payloads are taken from
   CJ's docs; place one small test order by hand before switching fulfillment on.
